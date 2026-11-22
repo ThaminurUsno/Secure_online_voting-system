@@ -172,11 +172,3 @@ For production, configure SMTP in `config/config.php` and update `MailController
 
 ---
 
-## 👨‍💻 Team NextGen
-
-| Name | Student ID |
-|------|-----------|
-| Minhajul Hoque | 2232460042 |
-| Md. Yeasin Arafat | 2131140642 |
-| Jubaer Islam Rifat | 2111994642 |
-
