@@ -1,0 +1,15 @@
+config/config.local.php
+storage/mail.log
+ai_service/data/*.json
+ai_service/__pycache__/
+
+# Local environments, caches, and runtime output
+**/.venv/
+**/venv/
+**/__pycache__/
+*.py[cod]
+storage/run/
+storage/*.log
+
+# Operating-system metadata
+.DS_Store

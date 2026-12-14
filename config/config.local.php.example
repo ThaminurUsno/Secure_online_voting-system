@@ -1,0 +1,21 @@
+<?php
+// Copy this file to config.local.php and fill in what you need.
+// config.local.php is ignored by git and is loaded before config.php.
+
+// Send real verification emails through Gmail (use an app password, not your login password):
+// define('MAIL_DRIVER',   'smtp');
+// define('MAIL_USERNAME', 'your.address@gmail.com');
+// define('MAIL_PASSWORD', 'abcd efgh ijkl mnop');
+// define('MAIL_FROM',     'your.address@gmail.com');
+
+// Shared secret between PHP and the Python AI service:
+// define('AI_SERVICE_TOKEN', 'pick-a-long-random-string');
+
+// Used to hash IP addresses before they are stored:
+// define('APP_SECRET', 'another-long-random-string');
+
+// Set to 'prod' to stop one-time codes ever being shown on screen:
+// define('APP_ENV', 'prod');
+
+// Only needed if the automatic URL detection is wrong:
+// define('APP_URL', 'http://localhost/cse327_voting');
