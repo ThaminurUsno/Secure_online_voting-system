@@ -22,6 +22,7 @@ foreach (['User', 'Area', 'Party', 'Candidate', 'Vote', 'OTP', 'Unban', 'Electio
 require_once __DIR__ . '/../classes/services/AiClient.php';
 require_once __DIR__ . '/../classes/services/RiskService.php';
 require_once __DIR__ . '/../classes/services/TriageService.php';
+require_once __DIR__ . '/../classes/services/FirebaseTokenVerifier.php'; // Google sign-in
 
 // Controllers
 foreach (['Mail', 'Auth', 'Admin', 'Moderator', 'Voter'] as $c) {

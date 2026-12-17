@@ -14,6 +14,15 @@
 // Used to hash IP addresses before they are stored:
 // define('APP_SECRET', 'another-long-random-string');
 
+// Google sign-in through Firebase (see docs/FIREBASE_GOOGLE_SIGNIN.md).
+// Copy the values from Firebase console > Project settings > General > Your apps > SDK setup and configuration.
+// define('FIREBASE_API_KEY',     'AIzaSy...');
+// define('FIREBASE_AUTH_DOMAIN', 'your-project-id.firebaseapp.com');
+// define('FIREBASE_PROJECT_ID',  'your-project-id');
+// define('FIREBASE_APP_ID',      '1:1234567890:web:abcdef123456');
+// Only if PHP reports "SSL certificate problem" when checking a Google sign-in (XAMPP on Windows):
+// define('FIREBASE_CA_FILE',     'C:/xampp/apache/bin/curl-ca-bundle.crt');
+
 // Set to 'prod' to stop one-time codes ever being shown on screen:
 // define('APP_ENV', 'prod');
 

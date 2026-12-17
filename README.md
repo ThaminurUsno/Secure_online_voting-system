@@ -32,6 +32,13 @@ verify page, because mail defaults to the log driver (`storage/mail.log`).
 Copy `config/config.local.php.example` to `config/config.local.php` and uncomment the mail lines with a Gmail **app password**.
 Secrets live only in that file. It is loaded before `config.php` and is listed in `.gitignore`.
 
+## Google sign-in (Firebase)
+
+Voters can sign in or register with Google. The browser gets a Firebase ID token, and PHP checks its signature and claims
+before trusting it (`FirebaseTokenVerifier`). New Google users still enter their National ID and constituency. A Google
+sign-in counts as email verification. The buttons appear once the `FIREBASE_*` values are set in `config.local.php`.
+For the full setup, see [docs/FIREBASE_GOOGLE_SIGNIN.md](docs/FIREBASE_GOOGLE_SIGNIN.md).
+
 ## AI service
 
 Two advisory models run in a small Flask service on `127.0.0.1:5001`. PHP calls it over REST.

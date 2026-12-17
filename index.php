@@ -9,7 +9,7 @@ $authCtrl     = new AuthController();
 $areasGrouped = (new AreaModel())->getGroupedByDivision();
 $status       = (new ElectionStateModel())->getStatus();
 $errors       = [];
-$activeTab    = in_array($_GET['tab'] ?? '', ['voter', 'register', 'admin'], true) ? $_GET['tab'] : 'voter';
+$activeTab    = in_array($_GET['tab'] ?? '', ['voter', 'register', 'admin', 'google'], true) ? $_GET['tab'] : 'voter';
 $old          = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -32,6 +32,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = $result['message'];
         $old['email'] = $_POST['email'] ?? '';
 
+    } elseif ($action === 'login_google' && GOOGLE_LOGIN_ENABLED) {
+        $result = $authCtrl->loginWithGoogle((string)($_POST['id_token'] ?? ''));
+        if ($result['success']) {
+            redirect($result['banned'] ? 'voter/unban.php' : AccessControl::homeFor($result['role']));
+        }
+        if (!empty($result['needs_registration'])) {
+            flash('info', $result['message']);
+            redirect('index.php?tab=google');
+        }
+        $activeTab = 'voter';
+        $errors[] = $result['message'];
+
+    } elseif ($action === 'register_google' && GOOGLE_LOGIN_ENABLED) {
+        $activeTab = 'google';
+        $result = $authCtrl->completeGoogleRegistration($_POST);
+        if ($result['success']) {
+            redirect(AccessControl::homeFor($result['role']));
+        }
+        if (!empty($result['expired'])) $activeTab = 'voter';
+        $errors[] = $result['message'];
+        $old = $_POST;
+
     } elseif ($action === 'register') {
         $activeTab = 'register';
         $result = $authCtrl->register($_POST);
@@ -43,6 +65,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $old = $_POST;
     }
 }
+
+// "Finish registration" is only shown while a verified Google identity is waiting in the session.
+$googlePending = GOOGLE_LOGIN_ENABLED ? AuthController::pendingGoogle() : null;
+if ($activeTab === 'google' && !$googlePending) $activeTab = 'voter';
+$finishingGoogle = $activeTab === 'google';
 
 $notice = '';
 if (isset($_GET['logout'])) $notice = 'You have been signed out.';
@@ -91,6 +118,11 @@ $statusLabel = ElectionStateModel::label($status);
 
     <section class="auth-panel">
         <div class="auth-card">
+            <?php if ($finishingGoogle): ?>
+            <h2>Finish your voter account</h2>
+            <p class="muted mt-1">Signed in with Google as <strong><?= e($googlePending['email']) ?></strong>. We still need your National ID and constituency.</p>
+            <div style="height:22px"></div>
+            <?php else: ?>
             <h2 data-title>Sign in</h2>
             <p class="muted mt-1" data-sub>Welcome back. Pick up where you left off.</p>
 
@@ -99,9 +131,10 @@ $statusLabel = ElectionStateModel::label($status);
                 <button type="button" role="tab" data-tab="register">Register</button>
                 <button type="button" role="tab" data-tab="admin">Admin</button>
             </div>
+            <?php endif; ?>
 
             <?php foreach ($flashes as $f): ?>
-                <div class="alert alert-<?= $f['type'] === 'success' ? 'success' : ($f['type'] === 'error' ? 'danger' : 'warning') ?>" role="status">
+                <div class="alert alert-<?= $f['type'] === 'success' ? 'success' : ($f['type'] === 'error' ? 'danger' : ($f['type'] === 'info' ? 'info' : 'warning')) ?>" role="status">
                     <?= icon($f['type'] === 'success' ? 'check-circle' : 'alert') ?><div><?= e($f['message']) ?></div>
                 </div>
             <?php endforeach; ?>
@@ -109,7 +142,15 @@ $statusLabel = ElectionStateModel::label($status);
             <?php foreach ($errors as $err): ?><div class="alert alert-danger" role="alert"><?= icon('x-circle') ?><div><?= e($err) ?></div></div><?php endforeach; ?>
 
             <!-- Sign in -->
+            <?php if (!$finishingGoogle): ?>
             <div data-panel="voter">
+                <?php if (GOOGLE_LOGIN_ENABLED): ?>
+                <button type="button" class="btn btn-google btn-lg btn-block" data-google-signin>
+                    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+                    <span>Continue with Google</span>
+                </button>
+                <div class="or-divider"><span>or sign in with email</span></div>
+                <?php endif; ?>
                 <form method="POST" autocomplete="on" novalidate>
                     <?= Csrf::field() ?>
                     <input type="hidden" name="action" value="login_voter">
@@ -130,6 +171,13 @@ $statusLabel = ElectionStateModel::label($status);
 
             <!-- Register -->
             <div data-panel="register" class="hidden">
+                <?php if (GOOGLE_LOGIN_ENABLED): ?>
+                <button type="button" class="btn btn-google btn-lg btn-block" data-google-signin>
+                    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+                    <span>Register with Google</span>
+                </button>
+                <div class="or-divider"><span>or register with email</span></div>
+                <?php endif; ?>
                 <form method="POST" data-once novalidate>
                     <?= Csrf::field() ?>
                     <input type="hidden" name="action" value="register">
@@ -197,6 +245,55 @@ $statusLabel = ElectionStateModel::label($status);
                     <button type="submit" class="btn btn-primary btn-lg btn-block">Sign in as administrator</button>
                 </form>
             </div>
+            <?php else: ?>
+
+            <!-- Finish registration after Google sign-in -->
+            <div>
+                <form method="POST" data-once novalidate>
+                    <?= Csrf::field() ?>
+                    <input type="hidden" name="action" value="register_google">
+                    <div class="field">
+                        <label class="label" for="g-email">Email address</label>
+                        <input class="input" id="g-email" type="email" value="<?= e($googlePending['email']) ?>" disabled>
+                        <div class="hint">Confirmed by Google, so you will not need a code.</div>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="g-name">Full name</label>
+                        <input class="input" id="g-name" type="text" name="full_name" value="<?= e($old['full_name'] ?? $googlePending['name']) ?>" autocomplete="name" required>
+                        <div class="hint">As it appears on your National ID.</div>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="g-nid">National ID number</label>
+                        <input class="input mono" id="g-nid" type="text" inputmode="numeric" name="national_id" value="<?= e($old['national_id'] ?? '') ?>" maxlength="17" required>
+                        <div class="hint">10, 13 or 17 digits.</div>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="g-area">Constituency</label>
+                        <select class="select" id="g-area" name="area_id" required>
+                            <option value="">Choose where you are registered to vote</option>
+                            <?php foreach ($areasGrouped as $division => $areas): ?>
+                                <optgroup label="<?= e($division) ?>">
+                                    <?php foreach ($areas as $a): ?>
+                                        <option value="<?= (int)$a['area_id'] ?>" <?= ((int)($old['area_id'] ?? 0) === (int)$a['area_id']) ? 'selected' : '' ?>><?= e($a['name']) ?></option>
+                                    <?php endforeach; ?>
+                                </optgroup>
+                            <?php endforeach; ?>
+                        </select>
+                        <div class="hint">You will only see, and can only vote for, candidates standing here.</div>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-lg btn-block">Create account</button>
+                </form>
+                <p class="small muted center mt-2"><a href="<?= url('index.php') ?>">Cancel and go back</a></p>
+            </div>
+            <?php endif; ?>
+
+            <?php if (GOOGLE_LOGIN_ENABLED): ?>
+            <form method="POST" id="google-login-form" class="hidden">
+                <?= Csrf::field() ?>
+                <input type="hidden" name="action" value="login_google">
+                <input type="hidden" name="id_token" value="">
+            </form>
+            <?php endif; ?>
 
             <?php if (APP_ENV === 'dev'): ?>
             <div class="demo-note">
@@ -211,5 +308,14 @@ $statusLabel = ElectionStateModel::label($status);
 </div>
 <div class="toast-region" id="toast-region" aria-live="polite"></div>
 <script src="<?= url('assets/js/app.js') ?>"></script>
+<?php if (GOOGLE_LOGIN_ENABLED && !$finishingGoogle): ?>
+<script type="application/json" id="firebase-config"><?= json_encode([
+    'apiKey'     => FIREBASE_API_KEY,
+    'authDomain' => FIREBASE_AUTH_DOMAIN !== '' ? FIREBASE_AUTH_DOMAIN : FIREBASE_PROJECT_ID . '.firebaseapp.com',
+    'projectId'  => FIREBASE_PROJECT_ID,
+    'appId'      => FIREBASE_APP_ID,
+], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES) ?></script>
+<script type="module" src="<?= url('assets/js/google-auth.js') ?>"></script>
+<?php endif; ?>
 </body>
 </html>

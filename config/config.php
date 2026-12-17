@@ -63,6 +63,18 @@ cfg_default('AI_SERVICE_URL', 'http://127.0.0.1:5001');
 cfg_default('AI_SERVICE_TOKEN', 'dev-token-change-me');   // must equal AI_TOKEN when starting the service
 cfg_default('AI_TIMEOUT_SECONDS', 4);
 
+// ---- Google sign-in through Firebase -------------------------------------------
+// Fill these in config.local.php from Firebase console > Project settings > Your apps > Web app.
+// While FIREBASE_PROJECT_ID is empty the "Continue with Google" buttons are hidden.
+cfg_default('FIREBASE_API_KEY', '');
+cfg_default('FIREBASE_AUTH_DOMAIN', '');        // usually <project-id>.firebaseapp.com
+cfg_default('FIREBASE_PROJECT_ID', '');
+cfg_default('FIREBASE_APP_ID', '');
+// Optional: path to a CA bundle if PHP cannot verify HTTPS certificates (common on XAMPP for Windows),
+// e.g. 'C:/xampp/apache/bin/curl-ca-bundle.crt'
+cfg_default('FIREBASE_CA_FILE', '');
+cfg_default('GOOGLE_LOGIN_ENABLED', FIREBASE_PROJECT_ID !== '' && FIREBASE_API_KEY !== '');
+
 // ---- Secrets ------------------------------------------------------------------
 // Used to hash IP addresses and browsers before they are stored. Change it in config.local.php.
 cfg_default('APP_SECRET', 'change-this-secret-in-config.local.php');
