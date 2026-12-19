@@ -39,6 +39,10 @@ before trusting it (`FirebaseTokenVerifier`). New Google users still enter their
 sign-in counts as email verification. The buttons appear once the `FIREBASE_*` values are set in `config.local.php`.
 For the full setup, see [docs/FIREBASE_GOOGLE_SIGNIN.md](docs/FIREBASE_GOOGLE_SIGNIN.md).
 
+An alternate server-side OAuth flow is also available. Configure `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in
+`config/config.local.php`; see [docs/GOOGLE_OAUTH_SIGNIN.md](docs/GOOGLE_OAUTH_SIGNIN.md). The OAuth and Firebase flows can
+both be enabled.
+
 ## AI service
 
 Two advisory models run in a small Flask service on `127.0.0.1:5001`. PHP calls it over REST.

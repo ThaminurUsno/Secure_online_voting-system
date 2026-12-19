@@ -51,6 +51,7 @@ CREATE TABLE `users` (
   `area_id` int NOT NULL,
   `email` varchar(255) NOT NULL,
   `password_hash` varchar(255) NOT NULL,
+  `google_id` varchar(64) DEFAULT NULL,
   `role` enum('voter','moderator') NOT NULL DEFAULT 'voter',
   `verification_status` enum('unverified','verified') NOT NULL DEFAULT 'unverified',
   `is_banned` tinyint(1) NOT NULL DEFAULT 0,
@@ -60,6 +61,7 @@ CREATE TABLE `users` (
   PRIMARY KEY (`user_id`),
   UNIQUE KEY `uq_user_nid` (`national_id`),
   UNIQUE KEY `uq_user_email` (`email`),
+  UNIQUE KEY `uq_user_google` (`google_id`),
   KEY `idx_user_area` (`area_id`),
   CONSTRAINT `fk_users_area` FOREIGN KEY (`area_id`) REFERENCES `areas` (`area_id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -11,6 +11,7 @@ $status       = (new ElectionStateModel())->getStatus();
 $errors       = [];
 $activeTab    = in_array($_GET['tab'] ?? '', ['voter', 'register', 'admin'], true) ? $_GET['tab'] : 'voter';
 $old          = [];
+$notice       = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     Csrf::check();
@@ -32,6 +33,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = $result['message'];
         $old['email'] = $_POST['email'] ?? '';
 
+    } elseif ($action === 'login_google') {
+        $idToken = is_string($_POST['id_token'] ?? null) ? trim($_POST['id_token']) : '';
+        $result = $authCtrl->loginWithGoogle($idToken);
+        if ($result['success']) {
+            redirect($result['banned'] ? 'voter/unban.php' : AccessControl::homeFor($result['role']));
+        }
+        if (!empty($result['needs_registration'])) {
+            $activeTab = 'register';
+            $notice = $result['message'];
+        } else {
+            $activeTab = 'voter';
+            $errors[] = $result['message'];
+        }
+
     } elseif ($action === 'register') {
         $activeTab = 'register';
         $result = $authCtrl->register($_POST);
@@ -41,10 +56,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $errors[] = $result['message'];
         $old = $_POST;
+
+    } elseif ($action === 'register_google') {
+        $activeTab = 'register';
+        $result = $authCtrl->completeGoogleRegistration($_POST);
+        if ($result['success']) {
+            redirect($result['banned'] ? 'voter/unban.php' : AccessControl::homeFor($result['role']));
+        }
+        $errors[] = $result['message'];
+        $old = $_POST;
     }
 }
 
-$notice = '';
+$googlePending = AuthController::pendingGoogle();
+if ($googlePending) $activeTab = 'register';
+$oldAreaId = filter_var($old['area_id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
 if (isset($_GET['logout'])) $notice = 'You have been signed out.';
 $flashes = take_flashes();
 $statusLabel = ElectionStateModel::label($status);
@@ -110,6 +136,15 @@ $statusLabel = ElectionStateModel::label($status);
 
             <!-- Sign in -->
             <div data-panel="voter">
+                <?php if (GoogleOAuth::isConfigured()): ?>
+                    <a class="btn btn-google btn-lg btn-block" href="<?= e(url('google_login.php?intent=login')) ?>">Sign in with Google (OAuth)</a>
+                <?php endif; ?>
+                <?php if (GOOGLE_LOGIN_ENABLED): ?>
+                    <button class="btn btn-google btn-lg btn-block" type="button" data-google-signin>Continue with Google (Firebase)</button>
+                <?php endif; ?>
+                <?php if (GoogleOAuth::isConfigured() || GOOGLE_LOGIN_ENABLED): ?>
+                    <div class="or-divider">or use your email</div>
+                <?php endif; ?>
                 <form method="POST" autocomplete="on" novalidate>
                     <?= Csrf::field() ?>
                     <input type="hidden" name="action" value="login_voter">
@@ -130,6 +165,47 @@ $statusLabel = ElectionStateModel::label($status);
 
             <!-- Register -->
             <div data-panel="register" class="hidden">
+                <?php if ($googlePending): ?>
+                    <p class="muted mb-2">Google verified <strong><?= e($googlePending['email']) ?></strong>. Add your voter details to finish creating your account.</p>
+                    <form method="POST" data-once novalidate>
+                        <?= Csrf::field() ?>
+                        <input type="hidden" name="action" value="register_google">
+                        <div class="field">
+                            <label class="label" for="r-name">Full name</label>
+                            <input class="input" id="r-name" type="text" name="full_name" value="<?= e(is_string($old['full_name'] ?? null) ? $old['full_name'] : $googlePending['name']) ?>" autocomplete="name" maxlength="100" required>
+                            <div class="hint">As it appears on your National ID.</div>
+                        </div>
+                        <div class="field">
+                            <label class="label" for="r-nid">National ID number</label>
+                            <input class="input mono" id="r-nid" type="text" inputmode="numeric" name="national_id" value="<?= e(is_string($old['national_id'] ?? null) ? $old['national_id'] : '') ?>" maxlength="17" required>
+                            <div class="hint">10, 13 or 17 digits.</div>
+                        </div>
+                        <div class="field">
+                            <label class="label" for="r-area">Constituency</label>
+                            <select class="select" id="r-area" name="area_id" required>
+                                <option value="">Choose where you are registered to vote</option>
+                                <?php foreach ($areasGrouped as $division => $areas): ?>
+                                    <optgroup label="<?= e($division) ?>">
+                                        <?php foreach ($areas as $a): ?>
+                                            <option value="<?= (int)$a['area_id'] ?>" <?= $oldAreaId === (int)$a['area_id'] ? 'selected' : '' ?>><?= e($a['name']) ?></option>
+                                        <?php endforeach; ?>
+                                    </optgroup>
+                                <?php endforeach; ?>
+                            </select>
+                            <div class="hint">You will only see, and can only vote for, candidates standing here.</div>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-lg btn-block">Create voter account</button>
+                    </form>
+                <?php else: ?>
+                <?php if (GoogleOAuth::isConfigured()): ?>
+                    <a class="btn btn-google btn-lg btn-block" href="<?= e(url('google_login.php?intent=register')) ?>">Sign up with Google (OAuth)</a>
+                <?php endif; ?>
+                <?php if (GOOGLE_LOGIN_ENABLED): ?>
+                    <button class="btn btn-google btn-lg btn-block" type="button" data-google-signin>Register with Google (Firebase)</button>
+                <?php endif; ?>
+                <?php if (GoogleOAuth::isConfigured() || GOOGLE_LOGIN_ENABLED): ?>
+                    <div class="or-divider">or use your email</div>
+                <?php endif; ?>
                 <form method="POST" data-once novalidate>
                     <?= Csrf::field() ?>
                     <input type="hidden" name="action" value="register">
@@ -150,7 +226,7 @@ $statusLabel = ElectionStateModel::label($status);
                             <?php foreach ($areasGrouped as $division => $areas): ?>
                                 <optgroup label="<?= e($division) ?>">
                                     <?php foreach ($areas as $a): ?>
-                                        <option value="<?= (int)$a['area_id'] ?>" <?= ((int)($old['area_id'] ?? 0) === (int)$a['area_id']) ? 'selected' : '' ?>><?= e($a['name']) ?></option>
+                                        <option value="<?= (int)$a['area_id'] ?>" <?= $oldAreaId === (int)$a['area_id'] ? 'selected' : '' ?>><?= e($a['name']) ?></option>
                                     <?php endforeach; ?>
                                 </optgroup>
                             <?php endforeach; ?>
@@ -176,6 +252,7 @@ $statusLabel = ElectionStateModel::label($status);
                     <div class="hint" style="margin:-6px 0 16px">At least 8 characters, with letters and numbers.</div>
                     <button type="submit" class="btn btn-primary btn-lg btn-block">Create account</button>
                 </form>
+                <?php endif; ?>
             </div>
 
             <!-- Admin -->
@@ -211,5 +288,19 @@ $statusLabel = ElectionStateModel::label($status);
 </div>
 <div class="toast-region" id="toast-region" aria-live="polite"></div>
 <script src="<?= url('assets/js/app.js') ?>"></script>
+<?php if (GOOGLE_LOGIN_ENABLED): ?>
+    <form method="POST" id="google-login-form" hidden>
+        <?= Csrf::field() ?>
+        <input type="hidden" name="action" value="login_google">
+        <input type="hidden" name="id_token" value="">
+    </form>
+    <script type="application/json" id="firebase-config"><?= json_encode([
+        'apiKey' => FIREBASE_API_KEY,
+        'authDomain' => FIREBASE_AUTH_DOMAIN,
+        'projectId' => FIREBASE_PROJECT_ID,
+        'appId' => FIREBASE_APP_ID,
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+    <script type="module" src="<?= e(url('assets/js/google-auth.js')) ?>"></script>
+<?php endif; ?>
 </body>
 </html>

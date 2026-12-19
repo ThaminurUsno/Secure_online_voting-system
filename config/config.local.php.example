@@ -23,6 +23,13 @@
 // Only if PHP reports "SSL certificate problem" when checking a Google sign-in (XAMPP on Windows):
 // define('FIREBASE_CA_FILE',     'C:/xampp/apache/bin/curl-ca-bundle.crt');
 
+// Optional second Google sign-in method (server-side OAuth; see docs/GOOGLE_OAUTH_SIGNIN.md).
+// Obtain these from Google Cloud Console > APIs & Services > Credentials > OAuth client ID.
+// define('GOOGLE_CLIENT_ID',     '1234567890-abcdefg.apps.googleusercontent.com');
+// define('GOOGLE_CLIENT_SECRET', 'GOCSPX-...');
+// Only set this if the automatic callback URL differs from your registered redirect URI:
+// define('GOOGLE_REDIRECT_URI', 'http://localhost/cse327_voting/google_callback.php');
+
 // Set to 'prod' to stop one-time codes ever being shown on screen:
 // define('APP_ENV', 'prod');
 

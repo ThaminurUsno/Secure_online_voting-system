@@ -74,7 +74,7 @@ class AuthController {
         $user  = $this->userModel->findByEmail($email);
 
         if (!$user) {
-            $_SESSION['google_pending'] = [
+            $_SESSION['firebase_google_pending'] = [
                 'email' => $email,
                 'name'  => trim((string)($claims['name'] ?? '')),
                 'uid'   => (string)$claims['sub'],
@@ -94,15 +94,15 @@ class AuthController {
             AuditLogger::log('EMAIL_VERIFIED', 'Email verified through Google sign-in', 'system', (int)$user['user_id']);
             $user = $this->userModel->findByEmail($email);
         }
-        unset($_SESSION['google_pending']);
+        unset($_SESSION['firebase_google_pending']);
         return $this->startUserSession($user, 'Signed in with Google');
     }
 
     /** The Google identity waiting for "finish registration", or null if there is none or it is stale. */
     public static function pendingGoogle(): ?array {
-        $p = $_SESSION['google_pending'] ?? null;
+        $p = $_SESSION['firebase_google_pending'] ?? null;
         if (!is_array($p) || time() - (int)($p['at'] ?? 0) > 15 * 60) {
-            unset($_SESSION['google_pending']);
+            unset($_SESSION['firebase_google_pending']);
             return null;
         }
         return $p;
@@ -113,16 +113,16 @@ class AuthController {
         if (!$pending) {
             return ['success' => false, 'expired' => true, 'message' => 'Your Google sign-in timed out. Choose "Continue with Google" again.'];
         }
-        $fullName   = trim(preg_replace('/\s+/', ' ', $data['full_name'] ?? ''));
-        $nationalId = preg_replace('/\s+/', '', $data['national_id'] ?? '');
-        $areaId     = (int)($data['area_id'] ?? 0);
+        $fullName   = is_string($data['full_name'] ?? null) ? trim(preg_replace('/\s+/', ' ', $data['full_name'])) : '';
+        $nationalId = is_string($data['national_id'] ?? null) ? preg_replace('/\s+/', '', $data['national_id']) : '';
+        $areaId     = filter_var($data['area_id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
         $email      = $pending['email'];
 
         if ($error = $this->validateIdentity($fullName, $nationalId, $areaId)) {
             return ['success' => false, 'message' => $error];
         }
         if ($this->userModel->findByEmail($email)) {
-            unset($_SESSION['google_pending']);
+            unset($_SESSION['firebase_google_pending']);
             return ['success' => false, 'expired' => true, 'message' => 'An account with that email already exists. Choose "Continue with Google" to sign in.'];
         }
         if ($this->userModel->findByNationalId($nationalId)) {
@@ -136,11 +136,100 @@ class AuthController {
         } catch (Throwable $e) {
             return ['success' => false, 'message' => 'We could not create the account. Check your details and try again.'];
         }
-        unset($_SESSION['google_pending']);
+        unset($_SESSION['firebase_google_pending']);
         ActivityLog::record($userId, 'register', $areaId);
         AuditLogger::log('VOTER_REGISTERED', "New voter registered with Google: {$fullName}", 'system', $userId);
         (new RiskService())->scoreNeighbours($userId);
 
+        return $this->startUserSession($this->userModel->findById($userId), 'Signed in with Google');
+    }
+
+    /** Signs in or begins voter registration using a profile validated by GoogleOAuth. */
+    public function loginWithGoogleProfile(array $profile): array {
+        if ($this->tooManyFailuresFromHere()) {
+            return ['success' => false, 'message' => 'Too many failed attempts from this connection. Wait a few minutes and try again.'];
+        }
+        $googleId = $profile['sub'] ?? null;
+        $email = $profile['email'] ?? null;
+        if (!is_string($googleId) || $googleId === '' || strlen($googleId) > 64
+            || !is_string($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            ActivityLog::record(null, 'login_fail');
+            return ['success' => false, 'message' => 'We could not confirm your Google sign-in. Please try again.'];
+        }
+        $googleId = trim($googleId);
+        if ($googleId === '') {
+            ActivityLog::record(null, 'login_fail');
+            return ['success' => false, 'message' => 'We could not confirm your Google sign-in. Please try again.'];
+        }
+        $email = strtolower(trim($email));
+        $user = $this->userModel->findByGoogleId($googleId);
+
+        if (!$user) {
+            $user = $this->userModel->findByEmail($email);
+            if ($user) {
+                if (!empty($user['google_id']) && !hash_equals((string)$user['google_id'], $googleId)) {
+                    return ['success' => false, 'message' => 'That email is already linked to another Google account.'];
+                }
+                if ($this->recentFailures((int)$user['user_id']) >= LOGIN_MAX_FAILURES) {
+                    return ['success' => false, 'message' => 'This account is temporarily locked after repeated failed sign-ins. Try again in 15 minutes.'];
+                }
+                $this->userModel->linkGoogle((int)$user['user_id'], $googleId);
+                AuditLogger::log('GOOGLE_LINKED', 'Google account linked to existing voter', $user['role'], (int)$user['user_id']);
+                $user = $this->userModel->findById((int)$user['user_id']);
+            }
+        }
+
+        if ($user) {
+            if ($this->recentFailures((int)$user['user_id']) >= LOGIN_MAX_FAILURES) {
+                return ['success' => false, 'message' => 'This account is temporarily locked after repeated failed sign-ins. Try again in 15 minutes.'];
+            }
+            if ($user['verification_status'] !== 'verified') {
+                $this->userModel->verifyEmail((int)$user['user_id']);
+                $user = $this->userModel->findById((int)$user['user_id']);
+            }
+            unset($_SESSION['google_oauth_pending']);
+            return $this->startUserSession($user, 'Signed in with Google');
+        }
+
+        $_SESSION['google_oauth_pending'] = [
+            'sub' => $googleId,
+            'email' => $email,
+            'name' => is_string($profile['name'] ?? null) ? trim($profile['name']) : '',
+            'at' => time(),
+        ];
+        return ['success' => true, 'status' => 'needs_profile'];
+    }
+
+    /** Creates the voter profile for a new OAuth identity held in the session. */
+    public function completeGoogleSignup(array $pending, array $data): array {
+        if (time() - (int)($pending['at'] ?? 0) > 15 * 60 || (int)($pending['at'] ?? 0) > time() + 60
+            || !is_string($pending['sub'] ?? null) || $pending['sub'] === '' || strlen($pending['sub']) > 64
+            || !is_string($pending['email'] ?? null) || !filter_var($pending['email'], FILTER_VALIDATE_EMAIL)) {
+            return ['success' => false, 'message' => 'Your Google sign-in expired. Please start again.'];
+        }
+        $fullName = is_string($data['full_name'] ?? null) ? trim(preg_replace('/\s+/', ' ', $data['full_name'])) : '';
+        $nationalId = is_string($data['national_id'] ?? null) ? preg_replace('/\s+/', '', $data['national_id']) : '';
+        $areaId = filter_var($data['area_id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
+        if ($error = $this->validateIdentity($fullName, $nationalId, $areaId)) {
+            return ['success' => false, 'message' => $error];
+        }
+        $email = strtolower(trim($pending['email']));
+        $googleId = $pending['sub'];
+        if ($this->userModel->findByEmail($email) || $this->userModel->findByGoogleId($googleId)) {
+            return ['success' => false, 'message' => 'An account for this Google address already exists. Sign in with Google instead.'];
+        }
+        if ($this->userModel->findByNationalId($nationalId)) {
+            return ['success' => false, 'message' => 'That National ID is already registered.'];
+        }
+
+        try {
+            $userId = $this->userModel->createFromGoogle($fullName, $nationalId, $email, $googleId, $areaId);
+        } catch (Throwable $e) {
+            return ['success' => false, 'message' => 'We could not create the account. Check your details and try again.'];
+        }
+        ActivityLog::record($userId, 'register', $areaId);
+        AuditLogger::log('VOTER_REGISTERED', "New voter registered with Google: {$fullName}", 'system', $userId);
+        (new RiskService())->scoreNeighbours($userId);
         return $this->startUserSession($this->userModel->findById($userId), 'Signed in with Google');
     }
 

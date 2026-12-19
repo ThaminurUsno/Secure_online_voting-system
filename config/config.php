@@ -51,6 +51,12 @@ cfg_default('MAIL_PASSWORD', '');
 cfg_default('MAIL_FROM', 'no-reply@example.com');
 cfg_default('MAIL_FROM_NAME', 'Election Commission - Online Voting');
 
+// ---- Google OAuth sign-in ---------------------------------------------------
+cfg_default('GOOGLE_CLIENT_ID', '');
+cfg_default('GOOGLE_CLIENT_SECRET', '');
+// Must exactly match a redirect URI registered in Google Cloud; empty uses APP_URL/google_callback.php.
+cfg_default('GOOGLE_REDIRECT_URI', '');
+
 // ---- Verification and moderation rules ---------------------------------------
 cfg_default('OTP_VALIDITY_MINUTES', 10);
 cfg_default('OTP_MAX_ATTEMPTS', 5);
@@ -73,7 +79,8 @@ cfg_default('FIREBASE_APP_ID', '');
 // Optional: path to a CA bundle if PHP cannot verify HTTPS certificates (common on XAMPP for Windows),
 // e.g. 'C:/xampp/apache/bin/curl-ca-bundle.crt'
 cfg_default('FIREBASE_CA_FILE', '');
-cfg_default('GOOGLE_LOGIN_ENABLED', FIREBASE_PROJECT_ID !== '' && FIREBASE_API_KEY !== '');
+cfg_default('GOOGLE_LOGIN_ENABLED', FIREBASE_PROJECT_ID !== '' && FIREBASE_API_KEY !== ''
+    && FIREBASE_AUTH_DOMAIN !== '' && FIREBASE_APP_ID !== '');
 
 // ---- Secrets ------------------------------------------------------------------
 // Used to hash IP addresses and browsers before they are stored. Change it in config.local.php.

@@ -26,6 +26,29 @@ class UserModel {
         return $this->db->fetchOne("SELECT * FROM users WHERE national_id = ?", 's', $nid);
     }
 
+    public function findByGoogleId(string $googleId): ?array {
+        return $this->db->fetchOne(
+            "SELECT u.*, a.name AS area_name, a.division
+             FROM users u LEFT JOIN areas a ON u.area_id = a.area_id WHERE u.google_id = ?", 's', $googleId
+        );
+    }
+
+    public function linkGoogle(int $userId, string $googleId): void {
+        $this->db->execute(
+            "UPDATE users SET google_id = ?, verification_status = 'verified' WHERE user_id = ?", 'si', $googleId, $userId
+        );
+    }
+
+    public function createFromGoogle(string $fullName, string $nationalId, string $email, string $googleId, int $areaId): int {
+        $hash = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
+        $this->db->execute(
+            "INSERT INTO users (full_name, national_id, email, password_hash, google_id, area_id, verification_status, registered_at)
+             VALUES (?, ?, ?, ?, ?, ?, 'verified', NOW())",
+            'sssssi', $fullName, $nationalId, $email, $hash, $googleId, $areaId
+        );
+        return $this->db->lastInsertId();
+    }
+
     public function create(string $fullName, string $nationalId, string $email, string $password, int $areaId): int {
         $hash = password_hash($password, PASSWORD_DEFAULT);
         $this->db->execute(
